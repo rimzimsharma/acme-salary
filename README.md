@@ -10,7 +10,9 @@ Web software for an HR Manager to maintain salary data for ~10,000 employees acr
 - **Index of all artifacts the brief asks for:** [docs/ARTIFACTS.md](docs/ARTIFACTS.md)
 - **How AI was used (and where it was wrong):** [docs/AI_USAGE.md](docs/AI_USAGE.md)
 
-Deployment (Render blueprint and steps): [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md).
+**Live demo:** https://acme-salary-ui.onrender.com (API: https://acme-salary-api-7b9u.onrender.com).
+It runs on Render's free plan, so the first load after a quiet period can take about a minute, and data
+edited on the live site resets when the service restarts. Deployment details: [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md).
 
 ## What it does
 

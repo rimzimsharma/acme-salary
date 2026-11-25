@@ -42,7 +42,11 @@ The free plan is enough for a demo.
 The production start sequence from `render.yaml` was run on this repository in production mode: it created the
 database, seeded 10,000 employees in about 0.3 s, answered `/up` and the API with 200, allowed CORS only from the
 configured UI origin, and behaved correctly behind a TLS-terminating proxy. That run found and fixed a missing
-production database path (now covered by a test). It was not run on Render itself.
+production database path (now covered by a test). After deploying, the live services were checked from outside: health, data, CORS (allowed from the UI, refused
+from other origins, including the preflight for saving) and that the UI build points at the real API address.
+
+One lesson from the first deploy: the name `acme-salary-api` was already taken on Render, so the API got a suffixed
+address. The suffix must be used in `NEXT_PUBLIC_API_URL`; the unsuffixed name belonged to someone else's service.
 
 ## Running the same thing locally
 
