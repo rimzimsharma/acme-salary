@@ -5,6 +5,19 @@ class EmployeeSearchTest < ActiveSupport::TestCase
     EmployeeSearch.new(params).call
   end
 
+  # Follows next_cursor until the end and returns every id seen, in order.
+  def walk(**params)
+    ids = []
+    cursor = nil
+    loop do
+      result = search(params.merge(after: cursor))
+      ids.concat(result.records.map(&:id))
+      cursor = result.next_cursor
+      break if cursor.nil?
+    end
+    ids
+  end
+
   test "shows only active employees by default" do
     active = create_employee
     create_employee.deactivate!
@@ -141,5 +154,44 @@ end
     second = search(per_page: 2, after: search(per_page: 2).next_cursor)
     assert_equal 2, second.records.size
     assert_nil second.next_cursor
+  end
+
+  test "walking every page visits each record exactly once, for every sort column and direction" do
+    countries = %w[India Japan India Canada India Japan Canada]
+    7.times do |i|
+      create_employee(
+        full_name: "N#{i % 3}", country: countries[i], department: %w[Sales HR][i % 2], job_title: %w[A B C][i % 3],
+        seniority: %w[junior mid][i % 2], annual_salary: 50_000 + (i % 3) * 1_000, hire_date: Date.new(2020, 1, 1) + (i % 2)
+      )
+    end
+
+    EmployeeSearch::SORTABLE.each do |column|
+      %w[asc desc].each do |dir|
+        walked = walk(sort: column, dir: dir, per_page: 2)
+        assert_equal Employee.active.count, walked.size, "#{column} #{dir}: wrong number of records"
+        assert_equal walked.uniq, walked, "#{column} #{dir}: a record was repeated"
+        assert_equal Employee.active.order(column => dir, id: dir).pluck(:id), walked, "#{column} #{dir}: wrong order"
+      end
+    end
+  end
+
+  test "a cursor from a different sort, or a garbage cursor, is rejected instead of giving wrong results" do
+    3.times { |i| create_employee(full_name: "N#{i}") }
+    cursor = search(per_page: 1).next_cursor # made for full_name ascending
+
+    assert_raises(EmployeeSearch::Cursor::Invalid) { search(per_page: 1, after: cursor, sort: "annual_salary") }
+    assert_raises(EmployeeSearch::Cursor::Invalid) { search(per_page: 1, after: cursor, dir: "desc") }
+    assert_raises(EmployeeSearch::Cursor::Invalid) { search(after: "garbage") }
+  end
+
+  test "filters apply on every page, and total counts all matches rather than only those after the cursor" do
+    5.times { |i| create_employee(full_name: "J#{i}", country: "Japan", currency: "JPY") }
+    2.times { |i| create_employee(full_name: "I#{i}", country: "India") }
+
+    first = search(country: "Japan", per_page: 2)
+    second = search(country: "Japan", per_page: 2, after: first.next_cursor)
+
+    assert_equal [ "J2", "J3" ], second.records.map(&:full_name)
+    assert_equal [ 5, 5 ], [ first.total, second.total ]
   end
 end

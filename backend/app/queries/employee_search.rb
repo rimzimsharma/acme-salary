@@ -44,7 +44,13 @@ class EmployeeSearch
     return scope if @params[:after].blank?
 
     cursor = Cursor.decode(@params[:after])
-    scope.where("(#{sort_column}, id) > (?, ?)", cursor.value, cursor.id)
+    unless cursor.column == sort_column && cursor.direction == sort_direction.to_s
+      raise Cursor::Invalid, "cursor does not match the current sort"
+    end
+
+    # sort_column comes from the SORTABLE whitelist, so it is safe to put in the SQL text; the values are bound.
+    operator = sort_direction == :asc ? ">" : "<"
+    scope.where("(#{sort_column}, id) #{operator} (?, ?)", cursor.value, cursor.id)
   end
 
   def cursor_for(record)
@@ -70,9 +76,10 @@ class EmployeeSearch
     end
   end
 
-  # Only whitelisted columns reach ORDER BY; id breaks ties so paging is stable.
+  # Only whitelisted columns reach ORDER BY. id breaks ties and runs in the same direction as the sort, because the
+  # keyset condition compares (column, id) together and needs both ordered the same way.
   def ordered(scope)
-    scope.order(sort_column => sort_direction, id: :asc)
+    scope.order(sort_column => sort_direction, id: sort_direction)
   end
 
   def by_filters(scope)
