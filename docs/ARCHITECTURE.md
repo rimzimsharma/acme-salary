@@ -18,7 +18,7 @@ flowchart LR
 
   subgraph Rails["Rails API (backend/)"]
     API[Controllers<br/>thin: params, status codes, JSON]
-    API --> Search[EmployeeSearch<br/>filter, search, sort, page]
+    API --> Search[EmployeeSearch<br/>filter, search, sort, keyset paging]
     API --> Insights["Insights::Summary<br/>Insights::Breakdown<br/>Insights::Outliers"]
     API --> Model[Employee<br/>validation, soft delete]
     Insights --> Stats[Insights::Statistics<br/>min, median, avg, max]
@@ -40,17 +40,17 @@ sequenceDiagram
   participant Q as EmployeeSearch
   participant DB as SQLite
 
-  HR->>UI: types in search (debounced 300 ms) / picks filter / clicks sort / changes page
+  HR->>UI: types in search (debounced 300 ms) / picks filter / clicks sort / clicks Next / Previous
   UI->>API: only the params that are set
   API->>Q: permitted params
   Q->>Q: status, filters, text (LIKE escaped), whitelisted sort + id tie-break
   Q->>DB: COUNT(matches)
-  Q->>DB: SELECT ... LIMIT per_page OFFSET (page-1) x per_page
+  Q->>DB: SELECT ... WHERE (sort column, id) after the cursor ORDER BY ... LIMIT per_page + 1
   DB-->>Q: rows
-  Q-->>API: records, page, per_page, total
+  Q-->>API: records, per_page, total, next_cursor (only if the extra row exists)
   API-->>UI: data[] (with annual_salary_usd) + meta
   UI->>UI: ignore the response if a newer request has started
-  UI-->>HR: table, total, pager
+  UI-->>HR: table, total, Previous / Next
 ```
 
 ## 3. How insights compare pay across currencies

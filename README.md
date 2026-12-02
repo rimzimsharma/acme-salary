@@ -72,7 +72,7 @@ All under `/api/v1`. JSON in, JSON out.
 
 | Method and path | Purpose |
 |---|---|
-| `GET /employees` | List. Params: `q`, `status` (active/inactive/all), `country`, `department`, `job_title`, `seniority`, `sort`, `dir`, `page`, `per_page` (max 100) |
+| `GET /employees` | List. Params: `q`, `status` (active/inactive/all), `country`, `department`, `job_title`, `seniority`, `min_salary`, `max_salary`, `sort`, `dir`, `after`, `per_page` (max 100). Paging is by cursor: the response's `meta.next_cursor` goes in `after` to get the next page (`null` on the last page) |
 | `GET /employees/:id` | One employee (404 if missing) |
 | `POST /employees` | Create (201, or 422 with per-field errors) |
 | `PATCH /employees/:id` | Update (cannot change the active flag) |

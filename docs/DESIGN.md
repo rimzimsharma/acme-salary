@@ -7,7 +7,7 @@ How the system is built and why. Scope decisions live in [REQUIREMENTS.md](REQUI
 ```
 Browser ── Next.js UI (client components) ──fetch/JSON──▶ Rails API ──▶ SQLite
                                                            │
-                          controllers (thin) ──▶ EmployeeSearch   (list: filter, search, sort, page)
+                          controllers (thin) ──▶ EmployeeSearch   (list: filter, search, sort, keyset page)
                                              ──▶ Insights::*      (summary, breakdown, outliers)
                                              ──▶ Employee         (validation, soft delete)
 ```
@@ -59,13 +59,30 @@ offered within one country, because raw local amounts are not comparable.
 - Validation errors return 422 with errors per field; the UI shows each next to its input and keeps what the
   user typed. Unknown insight groupings return 400.
 
+## Paging
+
+The list uses **keyset ("after this record") paging**, not page numbers.
+
+- **How:** each response carries `meta.next_cursor`, an opaque token holding the sort column, direction, and the sort
+  value and id of the last row. The next request sends it as `after`, and the query continues strictly after that row
+  (`WHERE (sort column, id) > (value, id)`). One extra row is fetched to know whether a next page exists, so there is no
+  second query.
+- **Why:** with `OFFSET`, page 4,000 means counting past 99,975 rows and throwing them away, and rows can be skipped or
+  repeated if data changes between requests. A cursor jumps straight to its place and stays stable.
+- **Ties:** many people share a salary or a name, so the id breaks ties, in the same direction as the sort, which is
+  what makes the (column, id) comparison valid.
+- **Safety:** the cursor is validated; one made for a different sort, or a tampered one, returns 400.
+- **Cost:** you cannot jump to "page 37", only Previous and Next (the UI keeps the cursors it has seen so Previous
+  works), and the database needs an index matching the sort order. A query-plan test pins that for the default sort;
+  without the index each page still sorted every active employee in a temporary structure.
+
 ## Frontend choices
 
 - **Mantine** for accessible, well-tested components; **Recharts** (through Mantine Charts) for one bar chart,
   with the table as its text equivalent.
 - Search is **debounced** (300 ms). Responses that arrive after a newer request started are ignored, so a slow
   old request cannot overwrite newer data.
-- Page number, loading and error state are **derived** from the request they belong to rather than reset in
+- Which page the user is on, plus loading and error state, are **derived** from the request they belong to rather than reset in
   effects (ESLint's React rules flagged the earlier version; see the refactor commit).
 
 ## Testing approach
@@ -89,19 +106,21 @@ Measured on a laptop against the 10,000 seeded employees (development server):
 | Operation | Time |
 |---|---|
 | `bin/rails db:seed` (10,000 rows, bulk insert in batches of 1,000) | about 0.3 s |
-| List with filters, text search, sort, deep paging | 11 to 20 ms |
+| List with filters, text search, sort | 5 to 20 ms per page |
+| Walking all 94 pages (100 per page) of the whole list by cursor | about 0.5 s in total |
 | Insights summary and breakdowns | 9 to 20 ms |
 | Outliers | about 83 ms |
 | First request after boot | about 220 ms (code loading) |
 
-All are inside the requirements targets (lists under 300 ms, insights under 1 s). The list query is paged in
-SQL (`LIMIT/OFFSET`), counts use the same filtered relation, and filters hit composite indexes.
+All are inside the requirements targets (lists under 300 ms, insights under 1 s). The list is paged in SQL by
+cursor (see Paging above), counts use the same filtered relation, and filters hit composite indexes.
 
 ## Known limitations and next steps
 
 - **No authentication or roles.** Salary data is sensitive; this is the first thing to add before real use.
 - **No salary history or audit trail** (single current salary). Planned first follow-up.
-- `OFFSET` paging slows on very deep pages; keyset paging would help at much larger scale.
+- Only the default sort (by name) has an index matching its order. Sorting by other columns still sorts per request, which
+  is fine at this size; each would need its own index if it became hot.
 - Insights are computed on request; at far larger scale, cache or pre-aggregate.
 - Reference exchange rates are static and would need an owner and a refresh process.
 - SQLite is right for this scope; a multi-user deployment would move to PostgreSQL.
