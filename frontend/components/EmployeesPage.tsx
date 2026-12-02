@@ -18,17 +18,19 @@ export function EmployeesPage() {
   const [search, setSearch] = useState("");
   const [debouncedSearch] = useDebouncedValue(search.trim(), 300);
   const [filters, setFilters] = useState({ country: "", department: "", seniority: "", status: "active" });
+  const [salary, setSalary] = useState({ min: "", max: "" });
+  const [debouncedSalary] = useDebouncedValue(salary, 300);
   const [options, setOptions] = useState<FilterOptions | null>(null);
   const [toDeactivate, setToDeactivate] = useState<Employee | null>(null);
   const [formOpen, setFormOpen] = useState(false);
   const [editing, setEditing] = useState<Employee | undefined>(undefined);
   const [sort, setSort] = useState<{ column: string; dir: "asc" | "desc" } | null>(null);
   // Changing the search, a filter or the sort returns to page 1; derived here so no effect has to reset it.
-  const filterKey = JSON.stringify([debouncedSearch, filters, sort]);
+  const filterKey = JSON.stringify([debouncedSearch, filters, debouncedSalary, sort]);
   const [paging, setPaging] = useState({ filterKey, page: 1 });
   const page = paging.filterKey === filterKey ? paging.page : 1;
   const setPage = (next: number) => setPaging({ filterKey, page: next });
-  const params: EmployeeSearchParams = { q: debouncedSearch, ...filters, page, sort: sort?.column, dir: sort?.dir, status: filters.status as EmployeeSearchParams["status"] };
+  const params: EmployeeSearchParams = { q: debouncedSearch, ...filters, min_salary: debouncedSalary.min, max_salary: debouncedSalary.max, page, sort: sort?.column, dir: sort?.dir, status: filters.status as EmployeeSearchParams["status"] };
   const paramsKey = JSON.stringify(params);
   const requestKey = `${paramsKey}#${attempt}`;
 
@@ -106,6 +108,8 @@ export function EmployeesPage() {
         <FilterSelect label="Country" value={filters.country} values={options?.countries} onChange={(country) => changeFilter({ country })} />
         <FilterSelect label="Department" value={filters.department} values={options?.departments} onChange={(department) => changeFilter({ department })} />
         <FilterSelect label="Seniority" value={filters.seniority} values={options?.seniorities} onChange={(seniority) => changeFilter({ seniority })} />
+        <TextInput label="Min salary" type="number" min={0} value={salary.min} onChange={(e) => setSalary({ ...salary, min: e.currentTarget.value })} />
+        <TextInput label="Max salary" type="number" min={0} value={salary.max} onChange={(e) => setSalary({ ...salary, max: e.currentTarget.value })} />
         <NativeSelect
           label="Status"
           value={filters.status}

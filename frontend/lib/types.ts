@@ -31,6 +31,8 @@ export interface EmployeeSearchParams {
   department?: string;
   job_title?: string;
   seniority?: string;
+  min_salary?: string;
+  max_salary?: string;
   sort?: string;
   dir?: "asc" | "desc";
   page?: number;

@@ -273,4 +273,36 @@ describe("EmployeesPage", () => {
       expect(screen.queryByText("Asha Rao")).not.toBeInTheDocument();
     });
   });
+
+  describe("salary range", () => {
+    it("filters by minimum and maximum salary after the user pauses typing", async () => {
+      renderWithProviders(<EmployeesPage />);
+      await screen.findByText("Asha Rao");
+      vi.mocked(api.listEmployees).mockClear();
+
+      await userEvent.type(screen.getByLabelText("Min salary"), "50000");
+      await userEvent.type(screen.getByLabelText("Max salary"), "100000");
+
+      await waitFor(() =>
+        expect(api.listEmployees).toHaveBeenLastCalledWith(
+          expect.objectContaining({ min_salary: "50000", max_salary: "100000" }),
+        ),
+      );
+      const minimums = vi.mocked(api.listEmployees).mock.calls.map(([params]) => params?.min_salary);
+      expect(minimums).not.toContain("5"); // intermediate keystrokes were debounced away
+    });
+
+    it("returns to page 1 when a salary limit changes", async () => {
+      vi.mocked(api.listEmployees).mockResolvedValue({ data: [asha], meta: { page: 1, per_page: 25, total: 60, total_pages: 3 } });
+      renderWithProviders(<EmployeesPage />);
+      await screen.findByText("60 employees");
+      await userEvent.click(screen.getByRole("button", { name: "3" }));
+      await waitFor(() => expect(api.listEmployees).toHaveBeenLastCalledWith(expect.objectContaining({ page: 3 })));
+
+      await userEvent.type(screen.getByLabelText("Min salary"), "1");
+      await waitFor(() =>
+        expect(api.listEmployees).toHaveBeenLastCalledWith(expect.objectContaining({ min_salary: "1", page: 1 })),
+      );
+    });
+  });
 });
