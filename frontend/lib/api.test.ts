@@ -12,13 +12,13 @@ afterEach(() => vi.unstubAllGlobals());
 
 describe("listEmployees", () => {
   it("requests the employees endpoint with only the filters that are set", async () => {
-    const body = { data: [{ id: 1 }], meta: { page: 1, per_page: 25, total: 1, total_pages: 1 } };
+    const body = { data: [{ id: 1 }], meta: { per_page: 25, total: 1, next_cursor: null } };
     const fetchMock = mockFetch(200, body);
 
-    const result = await listEmployees({ country: "India", q: "", page: 2 });
+    const result = await listEmployees({ country: "India", q: "", after: "c1" });
 
     expect(fetchMock).toHaveBeenCalledWith(
-      "http://localhost:3001/api/v1/employees?country=India&page=2",
+      "http://localhost:3001/api/v1/employees?country=India&after=c1",
       expect.objectContaining({ headers: expect.objectContaining({ Accept: "application/json" }) }),
     );
     expect(result).toEqual(body);

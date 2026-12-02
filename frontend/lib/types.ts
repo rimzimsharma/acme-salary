@@ -18,10 +18,10 @@ export interface Employee {
 export type EmployeeInput = Omit<Employee, "id" | "active" | "annual_salary_usd">;
 
 export interface PageMeta {
-  page: number;
   per_page: number;
   total: number;
-  total_pages: number;
+  /** Pass as `after` to get the next page; null on the last page. */
+  next_cursor: string | null;
 }
 
 export interface EmployeeSearchParams {
@@ -35,7 +35,8 @@ export interface EmployeeSearchParams {
   max_salary?: string;
   sort?: string;
   dir?: "asc" | "desc";
-  page?: number;
+  /** Cursor from the previous page's `meta.next_cursor`. */
+  after?: string;
   per_page?: number;
 }
 

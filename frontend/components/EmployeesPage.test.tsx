@@ -32,9 +32,20 @@ const asha: Employee = {
   hire_date: "2022-03-01", active: true,
 };
 
-const page = (data: Employee[], total = data.length) => ({
-  data, meta: { page: 1, per_page: 25, total, total_pages: Math.max(1, Math.ceil(total / 25)) },
+const page = (data: Employee[], total = data.length, next_cursor: string | null = null) => ({
+  data, meta: { per_page: 25, total, next_cursor },
 });
+
+// Serves a three-page list: no cursor gives page 1, "c1" gives page 2, "c2" gives page 3.
+const threePages = () => {
+  const person = (id: number) => ({ ...asha, id, full_name: `Person ${id}`, email: `p${id}@acme.test` });
+  vi.mocked(api.listEmployees).mockImplementation(async (params) => {
+    if (params?.after === "c1") return page([person(2)], 60, "c2");
+    if (params?.after === "c2") return page([person(3)], 60, null);
+    return page([person(1)], 60, "c1");
+  });
+};
+const lastParams = () => vi.mocked(api.listEmployees).mock.calls.at(-1)?.[0];
 
 beforeEach(() => {
   vi.mocked(api.listEmployees).mockResolvedValue(page([asha]));
@@ -116,34 +127,59 @@ describe("EmployeesPage", () => {
   });
 
   describe("paging", () => {
-    const sixtyEmployees = () => ({ data: [asha], meta: { page: 1, per_page: 25, total: 60, total_pages: 3 } });
-
-    it("shows the total and moves between pages", async () => {
-      vi.mocked(api.listEmployees).mockResolvedValue(sixtyEmployees());
+    it("shows the total and moves to the next page using the cursor from the previous response", async () => {
+      threePages();
       renderWithProviders(<EmployeesPage />);
 
       expect(await screen.findByText("60 employees")).toBeInTheDocument();
-      await userEvent.click(screen.getByRole("button", { name: "2" }));
-      await waitFor(() => expect(api.listEmployees).toHaveBeenLastCalledWith(expect.objectContaining({ page: 2 })));
+      expect(await screen.findByText("Person 1")).toBeInTheDocument();
+      await userEvent.click(screen.getByRole("button", { name: "Next" }));
+
+      expect(await screen.findByText("Person 2")).toBeInTheDocument();
+      expect(lastParams()?.after).toBe("c1");
+      expect(screen.getByText("Page 2")).toBeInTheDocument();
     });
 
-    it("returns to page 1 when a filter changes", async () => {
-      vi.mocked(api.listEmployees).mockResolvedValue(sixtyEmployees());
+    it("Previous goes back one page, and is disabled on the first page", async () => {
+      threePages();
       renderWithProviders(<EmployeesPage />);
-      await screen.findByText("60 employees");
-      await userEvent.click(screen.getByRole("button", { name: "3" }));
-      await waitFor(() => expect(api.listEmployees).toHaveBeenLastCalledWith(expect.objectContaining({ page: 3 })));
+      await screen.findByText("Person 1");
+      expect(screen.getByRole("button", { name: "Previous" })).toBeDisabled();
+
+      await userEvent.click(screen.getByRole("button", { name: "Next" }));
+      await screen.findByText("Person 2");
+      await userEvent.click(screen.getByRole("button", { name: "Next" }));
+      await screen.findByText("Person 3");
+      expect(screen.getByRole("button", { name: "Next" })).toBeDisabled(); // no next_cursor on the last page
+
+      await userEvent.click(screen.getByRole("button", { name: "Previous" }));
+      expect(await screen.findByText("Person 2")).toBeInTheDocument();
+      expect(lastParams()?.after).toBe("c1");
+
+      await userEvent.click(screen.getByRole("button", { name: "Previous" }));
+      expect(await screen.findByText("Person 1")).toBeInTheDocument();
+      expect(lastParams()?.after).toBeUndefined();
+    });
+
+    it("returns to the first page when a filter changes", async () => {
+      threePages();
+      renderWithProviders(<EmployeesPage />);
+      await screen.findByText("Person 1");
+      await userEvent.click(screen.getByRole("button", { name: "Next" }));
+      await screen.findByText("Person 2");
 
       await userEvent.selectOptions(await screen.findByLabelText("Country"), "India");
-      await waitFor(() =>
-        expect(api.listEmployees).toHaveBeenLastCalledWith(expect.objectContaining({ country: "India", page: 1 })),
-      );
+
+      await waitFor(() => expect(lastParams()).toEqual(expect.objectContaining({ country: "India" })));
+      expect(lastParams()?.after).toBeUndefined();
+      expect(await screen.findByText("Person 1")).toBeInTheDocument();
     });
 
     it("hides the pager when everything fits on one page", async () => {
       renderWithProviders(<EmployeesPage />);
       expect(await screen.findByText("1 employee")).toBeInTheDocument();
-      expect(screen.queryByRole("button", { name: "2" })).not.toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: "Next" })).not.toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: "Previous" })).not.toBeInTheDocument();
     });
   });
 
@@ -292,17 +328,17 @@ describe("EmployeesPage", () => {
       expect(minimums).not.toContain("5"); // intermediate keystrokes were debounced away
     });
 
-    it("returns to page 1 when a salary limit changes", async () => {
-      vi.mocked(api.listEmployees).mockResolvedValue({ data: [asha], meta: { page: 1, per_page: 25, total: 60, total_pages: 3 } });
+    it("returns to the first page when a salary limit changes", async () => {
+      threePages();
       renderWithProviders(<EmployeesPage />);
-      await screen.findByText("60 employees");
-      await userEvent.click(screen.getByRole("button", { name: "3" }));
-      await waitFor(() => expect(api.listEmployees).toHaveBeenLastCalledWith(expect.objectContaining({ page: 3 })));
+      await screen.findByText("Person 1");
+      await userEvent.click(screen.getByRole("button", { name: "Next" }));
+      await screen.findByText("Person 2");
 
       await userEvent.type(screen.getByLabelText("Min salary"), "1");
-      await waitFor(() =>
-        expect(api.listEmployees).toHaveBeenLastCalledWith(expect.objectContaining({ min_salary: "1", page: 1 })),
-      );
+
+      await waitFor(() => expect(lastParams()).toEqual(expect.objectContaining({ min_salary: "1" })));
+      expect(lastParams()?.after).toBeUndefined();
     });
   });
 });

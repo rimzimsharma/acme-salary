@@ -1,6 +1,6 @@
 "use client";
 
-import { Alert, Badge, Button, Group, Modal, NativeSelect, Pagination, Table, Text, TextInput, Title, UnstyledButton } from "@mantine/core";
+import { Alert, Badge, Button, Group, Modal, NativeSelect, Table, Text, TextInput, Title, UnstyledButton } from "@mantine/core";
 import { useDebouncedValue } from "@mantine/hooks";
 import { notifications } from "@mantine/notifications";
 import { useEffect, useState } from "react";
@@ -25,12 +25,13 @@ export function EmployeesPage() {
   const [formOpen, setFormOpen] = useState(false);
   const [editing, setEditing] = useState<Employee | undefined>(undefined);
   const [sort, setSort] = useState<{ column: string; dir: "asc" | "desc" } | null>(null);
-  // Changing the search, a filter or the sort returns to page 1; derived here so no effect has to reset it.
+  // Changing the search, a filter or the sort returns to the first page; derived here so no effect has to reset it.
   const filterKey = JSON.stringify([debouncedSearch, filters, debouncedSalary, sort]);
-  const [paging, setPaging] = useState({ filterKey, page: 1 });
-  const page = paging.filterKey === filterKey ? paging.page : 1;
-  const setPage = (next: number) => setPaging({ filterKey, page: next });
-  const params: EmployeeSearchParams = { q: debouncedSearch, ...filters, min_salary: debouncedSalary.min, max_salary: debouncedSalary.max, page, sort: sort?.column, dir: sort?.dir, status: filters.status as EmployeeSearchParams["status"] };
+  // Keyset paging has no page numbers. To show page N we remember the cursor that started each page after the first.
+  const [paging, setPaging] = useState<{ filterKey: string; cursors: string[] }>({ filterKey, cursors: [] });
+  const cursors = paging.filterKey === filterKey ? paging.cursors : [];
+  const goTo = (next: string[]) => setPaging({ filterKey, cursors: next });
+  const params: EmployeeSearchParams = { q: debouncedSearch, ...filters, min_salary: debouncedSalary.min, max_salary: debouncedSalary.max, after: cursors.at(-1), sort: sort?.column, dir: sort?.dir, status: filters.status as EmployeeSearchParams["status"] };
   const paramsKey = JSON.stringify(params);
   const requestKey = `${paramsKey}#${attempt}`;
 
@@ -183,7 +184,22 @@ export function EmployeesPage() {
           <Text size="sm" c="dimmed">
             {meta.total.toLocaleString("en-US")} {meta.total === 1 ? "employee" : "employees"}
           </Text>
-          {meta.total_pages > 1 && <Pagination total={meta.total_pages} value={page} onChange={setPage} />}
+          {(cursors.length > 0 || meta.next_cursor) && (
+            <Group gap="xs">
+              <Button variant="default" size="xs" disabled={loading || cursors.length === 0} onClick={() => goTo(cursors.slice(0, -1))}>
+                Previous
+              </Button>
+              <Text size="sm">Page {cursors.length + 1}</Text>
+              <Button
+                variant="default"
+                size="xs"
+                disabled={loading || !meta.next_cursor}
+                onClick={() => meta.next_cursor && goTo([...cursors, meta.next_cursor])}
+              >
+                Next
+              </Button>
+            </Group>
+          )}
         </Group>
       )}
     </>
