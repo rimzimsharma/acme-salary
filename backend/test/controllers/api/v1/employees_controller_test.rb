@@ -123,4 +123,14 @@ class Api::V1::EmployeesControllerTest < ActionDispatch::IntegrationTest
     assert_equal Employee::SENIORITIES, json["seniorities"]
     assert_equal Employee::CURRENCIES, json["currencies"]
   end
+
+    test "GET index filters by min_salary and max_salary" do
+    create_employee(full_name: "Too Low", annual_salary: 40_000)
+    create_employee(full_name: "In Range", annual_salary: 75_000)
+    create_employee(full_name: "Too High", annual_salary: 120_000)
+
+    get "/api/v1/employees", params: { min_salary: 50_000, max_salary: 100_000 }
+
+    assert_equal [ "In Range" ], json["data"].map { |e| e["full_name"] }
+  end
 end

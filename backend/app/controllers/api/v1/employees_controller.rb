@@ -1,8 +1,7 @@
 module Api
   module V1
     class EmployeesController < ApplicationController
-      SEARCH_PARAMS = %i[q status country department job_title seniority sort dir page per_page].freeze
-
+      SEARCH_PARAMS = %i[q status country department job_title seniority min_salary max_salary sort dir page per_page].freeze
       def create
         employee = Employee.new(employee_params)
         if employee.save
