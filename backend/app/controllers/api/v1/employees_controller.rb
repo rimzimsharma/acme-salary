@@ -1,7 +1,12 @@
 module Api
   module V1
     class EmployeesController < ApplicationController
-      SEARCH_PARAMS = %i[q status country department job_title seniority min_salary max_salary sort dir page per_page].freeze
+      SEARCH_PARAMS = %i[q status country department job_title seniority min_salary max_salary sort dir page after per_page].freeze
+
+      rescue_from EmployeeSearch::Cursor::Invalid do |error|
+        render json: { error: error.message }, status: :bad_request
+      end
+
       def create
         employee = Employee.new(employee_params)
         if employee.save
@@ -47,7 +52,7 @@ module Api
         render json: {
           data: result.records.map { |employee| EmployeeSerializer.call(employee) },
           meta: { page: result.page, per_page: result.per_page, total: result.total,
-                  total_pages: (result.total.to_f / result.per_page).ceil }
+                  total_pages: (result.total.to_f / result.per_page).ceil, next_cursor: result.next_cursor }
         }
       end
 

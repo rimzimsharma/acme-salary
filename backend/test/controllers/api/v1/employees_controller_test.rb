@@ -8,7 +8,7 @@ class Api::V1::EmployeesControllerTest < ActionDispatch::IntegrationTest
     get "/api/v1/employees"
     assert_response :success
     assert_equal [ "Asha Rao" ], json["data"].map { |e| e["full_name"] }
-    assert_equal({ "page" => 1, "per_page" => 25, "total" => 1, "total_pages" => 1 }, json["meta"])
+    assert_equal({ "page" => 1, "per_page" => 25, "total" => 1, "total_pages" => 1, "next_cursor" => nil }, json["meta"])
   end
 
   test "GET index passes filters, search, sort and paging to the query" do
@@ -18,7 +18,7 @@ class Api::V1::EmployeesControllerTest < ActionDispatch::IntegrationTest
     create_employee(country: "India", full_name: "Kenji D")
     get "/api/v1/employees", params: { country: "Japan", q: "kenji", sort: "full_name", dir: "desc", page: 2, per_page: 2 }
     assert_equal [ "Kenji A" ], json["data"].map { |e| e["full_name"] }
-    assert_equal({ "page" => 2, "per_page" => 2, "total" => 3, "total_pages" => 2 }, json["meta"])
+    assert_equal({ "page" => 2, "per_page" => 2, "total" => 3, "total_pages" => 2, "next_cursor" => nil }, json["meta"])
   end
 
   test "each employee includes a USD-normalised salary using the fixed reference rates" do
@@ -132,5 +132,35 @@ class Api::V1::EmployeesControllerTest < ActionDispatch::IntegrationTest
     get "/api/v1/employees", params: { min_salary: 50_000, max_salary: 100_000 }
 
     assert_equal [ "In Range" ], json["data"].map { |e| e["full_name"] }
+  end
+
+  test "GET index pages with a cursor: next_cursor in meta leads to the next page, and is null on the last" do
+    5.times { |i| create_employee(full_name: format("Name %02d", i)) }
+
+    get "/api/v1/employees", params: { per_page: 2 }
+    assert_equal [ "Name 00", "Name 01" ], json["data"].map { |e| e["full_name"] }
+    cursor = json["meta"]["next_cursor"]
+    assert_predicate cursor, :present?
+
+    get "/api/v1/employees", params: { per_page: 2, after: cursor }
+    assert_equal [ "Name 02", "Name 03" ], json["data"].map { |e| e["full_name"] }
+
+    get "/api/v1/employees", params: { per_page: 2, after: json["meta"]["next_cursor"] }
+    assert_equal [ "Name 04" ], json["data"].map { |e| e["full_name"] }
+    assert_nil json["meta"]["next_cursor"]
+    assert_equal 5, json["meta"]["total"]
+  end
+
+  test "GET index with a garbage or mismatched cursor is a 400 with a message, not a 500" do
+    3.times { |i| create_employee(full_name: "N#{i}") }
+    cursor = EmployeeSearch.new(per_page: 1).call.next_cursor
+
+    get "/api/v1/employees", params: { after: "garbage" }
+    assert_response :bad_request
+    assert_equal "cursor is not valid", json["error"]
+
+    get "/api/v1/employees", params: { after: cursor, sort: "annual_salary" }
+    assert_response :bad_request
+    assert_equal "cursor does not match the current sort", json["error"]
   end
 end
