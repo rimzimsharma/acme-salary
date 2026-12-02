@@ -110,4 +110,14 @@ class EmployeeSearchTest < ActiveSupport::TestCase
     assert_equal [ first, second, third ], search.records.to_a
     assert_equal [ second ], search(page: 2, per_page: 1).records.to_a
   end
+
+  test "filters employees by salary range" do
+   create_employee(annual_salary: 20000)
+  inside = create_employee(annual_salary: 78000)
+  create_employee(annual_salary: 128000)
+
+  result = search(min_salary: 50000, max_salary: 100000)
+
+  assert_equal [ inside ], result.records.to_a
+end
 end

@@ -11,7 +11,8 @@ class EmployeeSearch
   end
 
   def call
-    matches = by_text(by_filters(by_status(Employee.all)))
+    matches = by_salary_range(by_text(by_filters(by_status(Employee.all))))
+
     Result.new(
       records: ordered(matches).limit(per_page).offset((page - 1) * per_page),
       page: page, per_page: per_page, total: matches.count
@@ -61,5 +62,13 @@ class EmployeeSearch
     when "all" then scope
     else scope.active
     end
+  end
+
+    def by_salary_range(scope)
+    min = @params[:min_salary]
+    max = @params[:max_salary]
+    scope = scope.where("annual_salary >= ?", min.to_i) if min.present?
+    scope = scope.where("annual_salary <= ?", max.to_i) if max.present?
+    scope
   end
 end
