@@ -199,4 +199,14 @@ end
     assert_equal [ "J2", "J3" ], second.records.map(&:full_name)
     assert_equal [ 5, 5 ], [ first.total, second.total ]
   end
+
+  # Keyset paging only pays off if the database can seek straight to the cursor in sort order. SQLite reports
+  # "USE TEMP B-TREE FOR ORDER BY" when it has to sort the rows itself instead.
+  test "the default list query is served from an index in sort order, not sorted on every request" do
+    sql = Employee.active.where("(full_name, id) > (?, ?)", "Mia", 0).order(full_name: :asc, id: :asc).limit(26).to_sql
+    plan = ActiveRecord::Base.connection.select_all("EXPLAIN QUERY PLAN #{sql}").map { |row| row["detail"] }
+
+    assert_empty plan.grep(/TEMP B-TREE/), "rows are sorted per request: #{plan.join(' | ')}"
+    assert_predicate plan.grep(/USING (COVERING )?INDEX/), :any?, "no index used: #{plan.join(' | ')}"
+  end
 end
