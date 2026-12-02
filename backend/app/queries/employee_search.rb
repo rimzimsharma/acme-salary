@@ -4,7 +4,7 @@ class EmployeeSearch
   MAX_PER_PAGE = 100
   SORTABLE = %w[full_name annual_salary hire_date country department seniority job_title].freeze
 
-  Result = Struct.new(:records, :page, :per_page, :total, :next_cursor, keyword_init: true)
+  Result = Struct.new(:records, :per_page, :total, :next_cursor, keyword_init: true)
 
   def initialize(params = {})
     @params = params.to_h.with_indifferent_access
@@ -14,11 +14,11 @@ class EmployeeSearch
     matches = by_salary_range(by_text(by_filters(by_status(Employee.all))))
 
     # Fetch one row more than a page: if it exists, there is a next page and we do not need a second query to know.
-    window = ordered(after_cursor(matches)).limit(per_page + 1).offset(offset).to_a
+    window = ordered(after_cursor(matches)).limit(per_page + 1).to_a
     records = window.first(per_page)
 
     Result.new(
-      records: records, page: page, per_page: per_page, total: matches.count,
+      records: records, per_page: per_page, total: matches.count,
       next_cursor: (cursor_for(records.last) if window.size > per_page)
     )
   end
@@ -33,10 +33,6 @@ class EmployeeSearch
 
     pattern = "%#{Employee.sanitize_sql_like(q.downcase)}%"
     scope.where("LOWER(full_name) LIKE :p ESCAPE '\\' OR LOWER(email) LIKE :p ESCAPE '\\'", p: pattern)
-  end
-
-  def offset
-    @params[:after].present? ? 0 : (page - 1) * per_page
   end
 
   # Keyset paging: continue strictly after the record the cursor points at, in sort order.
@@ -63,10 +59,6 @@ class EmployeeSearch
 
   def sort_direction
     @params[:dir].to_s.downcase == "desc" ? :desc : :asc
-  end
-
-  def page
-    @page ||= [ @params[:page].to_i, 1 ].max
   end
 
   def per_page

@@ -85,29 +85,34 @@ class EmployeeSearchTest < ActiveSupport::TestCase
     assert_equal 2, Employee.count
   end
 
-  test "paginates with page and per_page and reports totals" do
+  test "returns at most per_page records and reports the total number of matches" do
     7.times { |i| create_employee(full_name: format("Name %02d", i)) }
-    result = search(page: 2, per_page: 3)
-    assert_equal [ "Name 03", "Name 04", "Name 05" ], result.records.map(&:full_name)
-    assert_equal [ 2, 3, 7 ], [ result.page, result.per_page, result.total ]
+    result = search(per_page: 3)
+    assert_equal [ "Name 00", "Name 01", "Name 02" ], result.records.map(&:full_name)
+    assert_equal [ 3, 7 ], [ result.per_page, result.total ]
   end
 
-  test "defaults to page 1 with 25 per page" do
-    result = search
-    assert_equal [ 1, 25 ], [ result.page, result.per_page ]
+  test "defaults to 25 per page" do
+    assert_equal 25, search.per_page
+  end
+
+  test "the old page parameter is gone: it no longer skips records" do
+    4.times { |i| create_employee(full_name: format("Name %02d", i)) }
+    assert_equal [ "Name 00", "Name 01" ], search(per_page: 2, page: 2).records.map(&:full_name)
   end
 
   test "per_page is capped at 100 and bad values fall back to defaults" do
     assert_equal 100, search(per_page: 5_000).per_page
     assert_equal 25, search(per_page: "abc").per_page
     assert_equal 25, search(per_page: 0).per_page
-    assert_equal 1, search(page: -4).page
-    assert_equal 1, search(page: "x").page
   end
 
-  test "a page past the end is empty, not an error" do
-    create_employee
-    assert_empty search(page: 9).records.to_a
+  test "a cursor pointing past the last record gives an empty page and no next cursor, not an error" do
+    create_employee(full_name: "Anil")
+    past_the_end = EmployeeSearch::Cursor.encode(column: "full_name", direction: :asc, value: "Zed", id: 0)
+    result = search(after: past_the_end)
+    assert_empty result.records
+    assert_nil result.next_cursor
   end
 
   test "total counts all matches, not just the current page" do
@@ -121,7 +126,7 @@ class EmployeeSearchTest < ActiveSupport::TestCase
     second = create_employee(full_name: "Same Name")
     third = create_employee(full_name: "Same Name")
     assert_equal [ first, second, third ], search.records.to_a
-    assert_equal [ second ], search(page: 2, per_page: 1).records.to_a
+    assert_equal [ second ], search(per_page: 1, after: search(per_page: 1).next_cursor).records.to_a
   end
 
   test "filters employees by salary range" do
