@@ -4,7 +4,7 @@ class EmployeeSearch
   MAX_PER_PAGE = 100
   SORTABLE = %w[full_name annual_salary hire_date country department seniority job_title].freeze
 
-  Result = Struct.new(:records, :page, :per_page, :total, keyword_init: true)
+  Result = Struct.new(:records, :page, :per_page, :total, :next_cursor, keyword_init: true)
 
   def initialize(params = {})
     @params = params.to_h.with_indifferent_access
@@ -13,9 +13,13 @@ class EmployeeSearch
   def call
     matches = by_salary_range(by_text(by_filters(by_status(Employee.all))))
 
+    # Fetch one row more than a page: if it exists, there is a next page and we do not need a second query to know.
+    window = ordered(after_cursor(matches)).limit(per_page + 1).offset(offset).to_a
+    records = window.first(per_page)
+
     Result.new(
-      records: ordered(matches).limit(per_page).offset((page - 1) * per_page),
-      page: page, per_page: per_page, total: matches.count
+      records: records, page: page, per_page: per_page, total: matches.count,
+      next_cursor: (cursor_for(records.last) if window.size > per_page)
     )
   end
 
@@ -31,6 +35,30 @@ class EmployeeSearch
     scope.where("LOWER(full_name) LIKE :p ESCAPE '\\' OR LOWER(email) LIKE :p ESCAPE '\\'", p: pattern)
   end
 
+  def offset
+    @params[:after].present? ? 0 : (page - 1) * per_page
+  end
+
+  # Keyset paging: continue strictly after the record the cursor points at, in sort order.
+  def after_cursor(scope)
+    return scope if @params[:after].blank?
+
+    cursor = Cursor.decode(@params[:after])
+    scope.where("(#{sort_column}, id) > (?, ?)", cursor.value, cursor.id)
+  end
+
+  def cursor_for(record)
+    Cursor.encode(column: sort_column, direction: sort_direction, value: record[sort_column], id: record.id)
+  end
+
+  def sort_column
+    SORTABLE.include?(@params[:sort].to_s) ? @params[:sort].to_s : "full_name"
+  end
+
+  def sort_direction
+    @params[:dir].to_s.downcase == "desc" ? :desc : :asc
+  end
+
   def page
     @page ||= [ @params[:page].to_i, 1 ].max
   end
@@ -44,9 +72,7 @@ class EmployeeSearch
 
   # Only whitelisted columns reach ORDER BY; id breaks ties so paging is stable.
   def ordered(scope)
-    column = SORTABLE.include?(@params[:sort].to_s) ? @params[:sort].to_s : "full_name"
-    direction = @params[:dir].to_s.downcase == "desc" ? :desc : :asc
-    scope.order(column => direction, id: :asc)
+    scope.order(sort_column => sort_direction, id: :asc)
   end
 
   def by_filters(scope)
@@ -64,7 +90,7 @@ class EmployeeSearch
     end
   end
 
-    def by_salary_range(scope)
+  def by_salary_range(scope)
     min = @params[:min_salary]
     max = @params[:max_salary]
     scope = scope.where("annual_salary >= ?", min.to_i) if min.present?

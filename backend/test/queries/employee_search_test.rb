@@ -120,4 +120,26 @@ class EmployeeSearchTest < ActiveSupport::TestCase
 
   assert_equal [ inside ], result.records.to_a
 end
+
+  test "keyset paging: each page reports a cursor for the next one, and the last page reports none" do
+    5.times { |i| create_employee(full_name: format("Name %02d", i)) }
+
+    first = search(per_page: 2)
+    assert_equal [ "Name 00", "Name 01" ], first.records.map(&:full_name)
+    assert_not_nil first.next_cursor
+
+    second = search(per_page: 2, after: first.next_cursor)
+    assert_equal [ "Name 02", "Name 03" ], second.records.map(&:full_name)
+
+    last = search(per_page: 2, after: second.next_cursor)
+    assert_equal [ "Name 04" ], last.records.map(&:full_name)
+    assert_nil last.next_cursor
+  end
+
+  test "a page that exactly fills per_page with nothing after it has no next cursor" do
+    4.times { |i| create_employee(full_name: format("Name %02d", i)) }
+    second = search(per_page: 2, after: search(per_page: 2).next_cursor)
+    assert_equal 2, second.records.size
+    assert_nil second.next_cursor
+  end
 end
