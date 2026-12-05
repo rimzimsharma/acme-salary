@@ -8,6 +8,7 @@ Rails.application.routes.draw do
         get :breakdown
         get :outliers
       end
+      post :chat, to: "chat#create"
       resources :employees, only: %i[index show create update destroy] do
         get :filter_options, on: :collection
       end
