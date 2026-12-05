@@ -19,3 +19,6 @@ backend/config/master.key
 *.key
 backend/coverage/
 frontend/coverage/
+
+# Keep the placeholder file in git; real .env files stay ignored
+!.env.example

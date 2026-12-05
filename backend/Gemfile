@@ -33,3 +33,7 @@ end
 group :test do
   gem "simplecov", require: false
 end
+
+gem "anthropic", "~> 2.16"
+
+gem "dotenv-rails", "~> 3.2", group: :development
