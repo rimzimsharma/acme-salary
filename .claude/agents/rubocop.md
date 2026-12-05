@@ -1,5 +1,5 @@
 ---
-name: rubocop-checker
+name: rubocop
 description: Checks the Ruby code in backend/ against the project's RuboCop standards (Rails omakase style) and reports offenses grouped by rule and file with the smallest fix for each. Read-only; never edits files.
 tools: Read, Grep, Glob, Bash
 ---
