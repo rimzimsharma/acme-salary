@@ -11,7 +11,7 @@ class EmployeeSearch
   end
 
   def call
-    matches = by_salary_range(by_text(by_filters(by_status(Employee.all))))
+    matches = by_role_average(by_salary_range(by_text(by_filters(by_status(Employee.all)))))
 
     # Fetch one row more than a page: if it exists, there is a next page and we do not need a second query to know.
     window = ordered(after_cursor(matches)).limit(per_page + 1).to_a
@@ -87,6 +87,23 @@ class EmployeeSearch
     when "all" then scope
     else scope.active
     end
+  end
+
+  # "Paid more than the average for their role". Peers share job title, country and currency (averaging rupees
+  # with dollars would be meaningless) and are current staff. The subquery looks at all peers, not only the ones
+  # left after other filters, so "senior" plus this option still compares against the whole role.
+  def by_role_average(scope)
+    return scope unless ActiveModel::Type::Boolean.new.cast(@params[:above_role_average])
+
+    scope.where(<<~SQL.squish, true)
+      employees.annual_salary > (
+        SELECT AVG(peers.annual_salary) FROM employees AS peers
+        WHERE peers.job_title = employees.job_title
+          AND peers.country = employees.country
+          AND peers.currency = employees.currency
+          AND peers.active = ?
+      )
+    SQL
   end
 
   def by_salary_range(scope)

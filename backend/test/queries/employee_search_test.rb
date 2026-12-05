@@ -139,6 +139,34 @@ class EmployeeSearchTest < ActiveSupport::TestCase
   assert_equal [ inside ], result.records.to_a
 end
 
+  test "above_role_average keeps only people paid more than the average of their job title" do
+    create_employee(annual_salary: 1_000_000)
+    create_employee(annual_salary: 2_000_000) # exactly the average, so not above it
+    top = create_employee(annual_salary: 3_000_000)
+
+    result = search(above_role_average: "true")
+
+    assert_equal [ top ], result.records.to_a
+  end
+
+  test "above_role_average compares each person only with peers of the same job title, country and currency" do
+    # Each pair below differs from the others in exactly one respect, so dropping any one of the three
+    # peer conditions (job title, country, currency) changes the result.
+    create_employee(annual_salary: 1_000_000)
+    india_top = create_employee(annual_salary: 3_000_000)
+    create_employee(country: "Germany", currency: "EUR", annual_salary: 50_000)
+    germany_top = create_employee(country: "Germany", currency: "EUR", annual_salary: 150_000)
+    create_employee(country: "France", currency: "EUR", annual_salary: 60_000)       # same currency as Germany
+    france_top = create_employee(country: "France", currency: "EUR", annual_salary: 70_000)
+    create_employee(currency: "USD", annual_salary: 100_000)                         # India, but paid in USD
+    usd_top = create_employee(currency: "USD", annual_salary: 300_000)
+    create_employee(job_title: "Designer", annual_salary: 9_000_000)                 # alone in the role
+
+    result = search(above_role_average: "true")
+
+    assert_equal [ india_top, germany_top, france_top, usd_top ], result.records.to_a
+  end
+
   test "keyset paging: each page reports a cursor for the next one, and the last page reports none" do
     5.times { |i| create_employee(full_name: format("Name %02d", i)) }
 
