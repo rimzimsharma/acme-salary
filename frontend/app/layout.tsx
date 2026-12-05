@@ -2,6 +2,7 @@ import { ColorSchemeScript, MantineProvider, mantineHtmlProps } from "@mantine/c
 import { Notifications } from "@mantine/notifications";
 import type { Metadata } from "next";
 import { AppNav } from "@/components/AppNav";
+import { ChatWidget } from "@/components/ChatWidget";
 
 import "@mantine/core/styles.css";
 import "@mantine/charts/styles.css";
@@ -23,6 +24,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
           <Notifications position="top-right" />
           <AppNav />
           <main style={{ maxWidth: 1280, margin: "0 auto", padding: "24px 16px" }}>{children}</main>
+          <ChatWidget />
         </MantineProvider>
       </body>
     </html>

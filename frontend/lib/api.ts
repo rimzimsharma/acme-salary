@@ -1,6 +1,6 @@
 import { buildQuery } from "./query";
 import type {
-  BreakdownDimension, BreakdownGroup, Employee, EmployeeInput, EmployeeSearchParams, FilterOptions, Outlier,
+  BreakdownDimension, BreakdownGroup, ChatAnswer, Employee, EmployeeInput, EmployeeSearchParams, FilterOptions, Outlier,
   PageMeta, Summary,
 } from "./types";
 
@@ -78,4 +78,8 @@ export async function getBreakdown(
 
 export async function getOutliers(limit?: number): Promise<Outlier[]> {
   return (await request<{ outliers: Outlier[] }>(`/api/v1/insights/outliers${buildQuery({ limit })}`)).outliers;
+}
+
+export async function askChat(question: string): Promise<ChatAnswer> {
+  return (await request<{ data: ChatAnswer }>("/api/v1/chat", { method: "POST", body: { question } })).data;
 }

@@ -85,3 +85,20 @@ export interface Outlier {
   direction: "above" | "below";
   deviation_pct: number;
 }
+
+/** The chat endpoint's answer. `mode` says whether Claude ("ai") or the built-in keyword rules ("keyword") read the question. */
+export interface ChatAnswer {
+  understood: boolean;
+  mode: "ai" | "keyword";
+  /** Shown when the question was not understood. */
+  message: string | null;
+  /** Shown when the AI assistant was unavailable and the keyword rules were used instead. */
+  notice: string | null;
+  /** The search the question was turned into, so the user can see how it was understood. */
+  filters: Partial<Record<string, string | number | boolean>>;
+  /** Words in the question that could not be used. */
+  ignored: string[];
+  /** All matches; `employees` holds only the first few. */
+  total: number;
+  employees: Employee[];
+}

@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { ApiError, ValidationError, createEmployee, deactivateEmployee, listEmployees, updateEmployee, getBreakdown, getFilterOptions, getOutliers, getSummary } from "./api";
+import { ApiError, ValidationError, askChat, createEmployee, deactivateEmployee, listEmployees, updateEmployee, getBreakdown, getFilterOptions, getOutliers, getSummary } from "./api";
 import type { EmployeeInput } from "./types";
 
 function mockFetch(status: number, body: unknown) {
@@ -117,5 +117,25 @@ describe("read-only endpoints for dropdowns and insights", () => {
     const fetchMock = mockFetch(200, { outliers: [{ id: 1 }] });
     expect(await getOutliers(10)).toEqual([{ id: 1 }]);
     expect(url(fetchMock)).toBe("http://localhost:3001/api/v1/insights/outliers?limit=10");
+  });
+});
+
+describe("askChat", () => {
+  it("POSTs the question as JSON and returns the answer without the data wrapper", async () => {
+    const answer = { understood: true, mode: "keyword", filters: { country: "India" }, ignored: [], total: 1, employees: [] };
+    const fetchMock = mockFetch(200, { data: answer });
+
+    const result = await askChat("who works in India?");
+
+    expect(fetchMock).toHaveBeenCalledWith(
+      "http://localhost:3001/api/v1/chat",
+      expect.objectContaining({ method: "POST", body: JSON.stringify({ question: "who works in India?" }) }),
+    );
+    expect(result).toEqual(answer);
+  });
+
+  it("surfaces a server error as an ApiError", async () => {
+    mockFetch(500, {});
+    await expect(askChat("x")).rejects.toMatchObject({ name: "ApiError", status: 500 });
   });
 });
